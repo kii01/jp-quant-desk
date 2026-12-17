@@ -2,80 +2,94 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>日本株 戦略チェック</title>
-<meta name="claude:search" content="日本株の売買戦略を過去の株価で試し、毎晩の判定を見るスマホ向けの画面です。戦略ごとの合格・不合格、直近2年の成績、条件を厳しくしたテストの結果、TOPIXと比べた資産の推移グラフ、今日の売買の候補を表示します。バックテストの結果ボードに近いものです。">
+<meta name="claude:search" content="日本株の売買戦略を過去の株価で試し、毎晩の判定を見るスマホ向けの画面です。緑の見出しの帯に合格した戦略の数、その下に戦略の切り替え、資産の推移グラフ、合格の条件、条件を厳しくしたテスト、今日の売買の候補が並び、淡いピンクの帯に組み合わせと注意書きがあります。バックテストの結果ボードに近いものです。">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#111111">
+<meta name="theme-color" content="#00a86b">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#120d0b);--ink:light-dark(#111111,#f3eeea);--sub:light-dark(#5c5c5c,#b5aca6);--line:light-dark(#e4e1de,#2c2522);--panel:light-dark(#f5f3f1,#1d1714);--acc:light-dark(#e8401a,#ff5a2e);--ok:light-dark(#0f7a4a,#3ccf8e);--ng:light-dark(#b3261e,#ff7a70);--lock:light-dark(rgba(232,64,26,.08),rgba(255,90,46,.12))}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#04140d);--ink:light-dark(#0b0f0d,#e6f2ec);--sub:light-dark(#59625e,#9db3a8);--line:light-dark(#e3e8e5,#173226);--em:#00a86b;--emInk:#04140d;--pink:light-dark(#ffd6e0,#2a1219);--pinkInk:light-dark(#2b0d16,#ffe3ea);--acc:light-dark(#00915c,#3ddc97);--ok:light-dark(#00915c,#3ddc97);--ng:light-dark(#c8174f,#ff7aa2);--lock:light-dark(rgba(255,150,180,.28),rgba(255,122,162,.14));--panel:light-dark(#f2f6f4,#0b2118)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif;overflow-x:clip}
-main{max-width:1000px;margin:0 auto;padding:0 16px 48px}
-header{background:var(--acc);color:#fff;padding:calc(18px + env(safe-area-inset-top)) 16px 22px}
-header div{max-width:1000px;margin:0 auto}
-h1{font-size:15px;font-weight:700;margin:0 0 10px;opacity:.9}
-.lead{font-size:clamp(30px,8vw,46px);line-height:1.08;font-weight:800;margin:0;letter-spacing:-.01em}
-.meta{font-size:13px;margin:10px 0 0;opacity:.92}
-.sample{background:#111;color:#fff;font-size:13px;padding:8px 16px;text-align:center}
-nav{display:flex;gap:8px;overflow-x:auto;padding:16px 0 4px;scroll-snap-type:x mandatory}
-nav button{flex:none;scroll-snap-align:start;min-height:44px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:6px 14px;font:inherit;font-size:14px;cursor:pointer;display:flex;gap:8px;align-items:center}
-nav button[aria-selected=true]{border-color:var(--ink);background:var(--ink);color:var(--bg)}
-nav button:focus-visible,summary:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-.dot{width:9px;height:9px;border-radius:50%;background:var(--ng)}.dot.ok{background:var(--ok)}
-h2{font-size:24px;line-height:1.2;margin:22px 0 4px}
-h3{font-size:17px;margin:28px 0 8px}
-.src{color:var(--sub);font-size:13px;margin:0}
-.badge{display:inline-block;font-weight:800;font-size:14px;padding:3px 10px;border-radius:6px;color:#fff;background:var(--ng);margin-top:10px}.badge.ok{background:var(--ok)}
-.why{margin:8px 0 0}
-.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border-block:1px solid var(--line);margin:18px 0 6px}
-.figs div{background:var(--bg);padding:10px 6px}
-.figs b{display:block;font-size:clamp(20px,5.5vw,28px);line-height:1.1;font-variant-numeric:tabular-nums}
-.figs span{font-size:12px;color:var(--sub)}
-@media(max-width:480px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.chart{height:clamp(220px,46vw,340px);margin-top:10px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Schibsted Grotesk","Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+.band{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:960px;margin:0 auto}
+header{background:var(--em);color:var(--emInk);padding-top:calc(22px + env(safe-area-inset-top,0px));padding-bottom:0}
+h1{font-size:14px;font-weight:600;margin:0 0 14px}
+.lead{font-size:clamp(32px,9vw,52px);line-height:1.05;font-weight:800;margin:0;letter-spacing:-.02em}
+.meta{font-size:14px;margin:12px 0 0;max-width:40em}
+nav{display:flex;gap:8px;overflow-x:auto;padding:20px 0 18px;scroll-snap-type:x mandatory;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav button{flex:none;scroll-snap-align:start;min-height:44px;border:1.5px solid var(--emInk);background:transparent;color:var(--emInk);border-radius:999px;padding:6px 16px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;display:flex;gap:8px;align-items:center}
+nav button[aria-selected=true]{background:var(--emInk);color:#fff}
+nav button:focus-visible,summary:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.dot{width:8px;height:8px;border-radius:50%;background:transparent;border:1.5px solid currentColor}.dot.ok{background:currentColor}
+.sample{background:var(--emInk);color:#fff;font-size:13px;padding-block:9px;text-align:center}
+main{padding-bottom:40px}
+h2{font-size:clamp(24px,6vw,32px);line-height:1.15;margin:28px 0 6px;letter-spacing:-.01em}
+h3{font-size:18px;line-height:1.3;margin:40px 0 12px}
+.src{color:var(--sub);font-size:14px;margin:0}
+.verdict{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:16px 0 0}
+.badge{font-weight:800;font-size:14px;padding:4px 12px;border-radius:4px;background:var(--pink);color:var(--pinkInk)}.badge.ok{background:var(--em);color:var(--emInk)}
+.why{margin:0;font-size:15px}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:24px 0 4px;border-top:2px solid var(--ink)}
+.figs div{padding:12px 10px 12px 0}
+.figs b{display:block;font-size:clamp(24px,6.5vw,34px);font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.figs span{font-size:12px;color:var(--sub);line-height:1.45;display:block;margin-top:4px}
+@media(max-width:520px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.figs div:nth-child(n+3){border-top:1px solid var(--line)}}
+.chart{height:clamp(240px,52vw,380px);margin-top:20px}
 .chart svg{width:100%;height:100%;display:block}
-.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--sub);margin-top:6px}
-.legend i{display:inline-block;width:16px;height:3px;vertical-align:middle;margin-right:5px;background:var(--acc)}
-.legend i.b{background:var(--sub)}.legend i.l{height:10px;background:var(--lock)}
-ul.checks{list-style:none;padding:0;margin:0}
-ul.checks li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:6px;padding:10px 0;border-bottom:1px solid var(--line);align-items:baseline}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--sub);margin-top:8px}
+.legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px;background:var(--acc);border-radius:2px}
+.legend i.b{background:var(--sub)}.legend i.l{height:12px;background:var(--lock)}
+ul.checks{list-style:none;padding:0;margin:0;border-top:1px solid var(--line)}
+ul.checks li{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:8px;padding:12px 0;border-bottom:1px solid var(--line);align-items:baseline;font-size:15px}
 .mk{font-weight:800;color:var(--ng)}.mk.ok{color:var(--ok)}
-.v{font-variant-numeric:tabular-nums;color:var(--sub);font-size:14px}
-.bars{display:grid;gap:6px}
-.bar{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) 3.4em;gap:8px;align-items:center;font-size:13px}
-.track{position:relative;height:14px;background:var(--panel);border-radius:3px}
-.track .z{position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--sub)}
-.track i{position:absolute;top:0;bottom:0;background:var(--ng);border-radius:2px}.track i.ok{background:var(--ok)}.track i.info{background:var(--sub)}
+.v{font-variant-numeric:tabular-nums;color:var(--sub);font-size:14px;white-space:nowrap}
+.bars{display:grid;gap:8px}
+.bar{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr) 3.4em;gap:10px;align-items:center;font-size:13px}
+.track{position:relative;height:12px;background:var(--panel);border-radius:6px}
+.track .z{position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--sub)}
+.track i{position:absolute;top:0;bottom:0;background:var(--ng);border-radius:6px}.track i.ok{background:var(--ok)}.track i.info{background:var(--sub)}
 .bar .v{text-align:right}
 table{border-collapse:collapse;width:100%;font-size:14px}
-th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-size:12px;color:var(--sub);font-weight:600}
+th,td{text-align:left;padding:10px 8px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--sub);font-weight:600;border-bottom:2px solid var(--ink)}
 td.n{text-align:right;font-variant-numeric:tabular-nums}
 .buy{color:var(--ok);font-weight:700}.sell{color:var(--ng);font-weight:700}
-details{border-top:1px solid var(--line);padding:4px 0}
-summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
-pre{white-space:pre-wrap;background:var(--panel);padding:12px;border-radius:8px;font-size:13px;line-height:1.7;overflow-x:auto}
-.panel{background:var(--panel);border-radius:10px;padding:14px 16px;margin-top:10px}
+details{border-top:1px solid var(--line);margin-top:8px}
+details:last-child{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;min-height:48px;display:flex;align-items:center;font-weight:700}
+pre{white-space:pre-wrap;background:var(--panel);padding:14px;border-radius:6px;font:13px/1.75 ui-monospace,Menlo,monospace;overflow-x:auto}
+.lower{background:var(--pink);color:var(--pinkInk);padding-block:8px 48px;padding-bottom:calc(48px + env(safe-area-inset-bottom,0px))}
+.lower h3{margin-top:36px}
+.lower .src,.lower footer{color:inherit;opacity:.8}
+.lower table th{color:inherit;border-bottom-color:currentColor}.lower table td{border-bottom-color:rgba(127,127,127,.3)}
+.lower details{border-color:rgba(127,127,127,.3)}
 .journal p{margin:0 0 4px;font-size:13px;overflow-wrap:anywhere}
-.journal b{display:block;margin-top:10px}
-footer{color:var(--sub);font-size:13px;border-top:1px solid var(--line);margin-top:36px;padding-top:14px}
+.journal b{display:block;margin-top:12px}
+footer{font-size:13px;margin-top:36px;padding-top:16px;border-top:2px solid currentColor}
+footer p{margin:0 0 10px}
 .err{color:var(--ng)}
 .scroll{overflow-x:auto}
 @media(max-width:600px){table{font-size:13px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
 </style>
 </head>
 <body>
-<header><div>
+<header class="band"><div class="wrap">
   <h1>日本株 戦略チェック</h1>
   <p class="lead" id="lead">読み込み中です</p>
   <p class="meta" id="meta"></p>
-</div></header>
-<div class="sample" id="sample" hidden>これは作り物のデータで動かした見本です。数字は実際の株価ではありません。</div>
-<main>
   <nav id="tabs" role="tablist" aria-label="戦略を選ぶ"></nav>
+</div></header>
+<div class="sample band" id="sample" hidden>これは作り物のデータで動かした見本です。数字は実際の株価ではありません。</div>
+<main class="band"><div class="wrap">
   <section id="view"></section>
+</div></main>
+<div class="lower band"><div class="wrap">
   <section id="book"></section>
   <section class="journal" id="journal"></section>
   <footer>
@@ -83,7 +97,7 @@ footer{color:var(--sub);font-size:13px;border-top:1px solid var(--line);margin-t
     <p>売買のたびに0.10%のコストを、売りには年1.1%の貸株料を差し引いています。直近2年のデータは戦略の設定を決めるのには使わず、最後の答え合わせにだけ使います。</p>
     <p>これは過去の株価で試した結果で、これからの成績を約束するものではありません。売買をすすめるものでもありません。今上場している銘柄だけで過去をさかのぼっているため、途中で上場廃止になった銘柄が入らず、成績は実際より良く見えやすくなります。</p>
   </footer>
-</main>
+</div></div>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -140,8 +154,7 @@ function renderView(r) {
   $('view').innerHTML = `
     <h2>${esc(r.name)}</h2>
     <p class="src">${esc(r.source)}</p>
-    <span class="badge${r.survives ? ' ok' : ''}">${r.survives ? '合格' : '不合格'}</span>
-    <p class="why">${why}</p>
+    <div class="verdict"><span class="badge${r.survives ? ' ok' : ''}">${r.survives ? '合格' : '不合格'}</span><p class="why">${why}</p></div>
     <div class="figs">
       <div><b>${f2(r.pre.sharpe)}</b><span>シャープレシオ<br>（直近2年より前）</span></div>
       <div><b>${f2(r.lock.sharpe)}</b><span>シャープレシオ<br>（直近2年）</span></div>
@@ -150,7 +163,7 @@ function renderView(r) {
     </div>
     <p class="src">シャープレシオは、値動きの大きさ（リスク）あたりのもうけです。1を超えると良い方です。同じ期間のTOPIX（1306）は、直近2年より前が${f2(r.benchPre.sharpe)}、直近2年が${f2(r.benchLock.sharpe)}でした。試した期間は${ymd(r.from)}から${ymd(r.to)}までです。</p>
     ${r.curve.length ? `<div class="chart" id="chart"></div>
-    <div class="legend"><span><i></i>この戦略</span><span><i class="b"></i>TOPIX（1306）</span><span><i class="l"></i>直近2年（${ymd(r.lockFrom)}から。答え合わせ用）</span></div>` : ''}
+    <div class="legend"><span><i></i>この戦略</span><span><i class="b" style="background:repeating-linear-gradient(90deg,var(--sub) 0 4px,transparent 4px 7px)"></i>TOPIX（1306）</span><span><i class="l"></i>直近2年（${ymd(r.lockFrom)}から。答え合わせ用）</span></div>` : ''}
     <h3>合格の条件（4つすべて必要）</h3>
     <ul class="checks">${r.checks.map(c => `<li><span class="mk${c.pass ? ' ok' : ''}">${c.pass ? '○' : '×'}</span><span>${esc(c.label)}</span><span class="v">${esc(c.v)}</span></li>`).join('')}</ul>
     ${attacksBlock(r)}
@@ -213,19 +226,19 @@ function drawChart(el, r) {
     ${li >= 0 ? `<rect x="${x(li)}" y="${pt}" width="${x(n - 1) - x(li)}" height="${H - pt - pb}" fill="var(--lock)"/>` : ''}
     ${ticks.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${pl - 6}" y="${y(v) + 4}" font-size="11" text-anchor="end" fill="var(--sub)">${v >= 1 ? v.toFixed(v < 10 ? 1 : 0) : v.toFixed(2)}倍</text>`).join('')}
     ${years.filter((_, k) => k % step === 0).map(([i, yy]) => `<text x="${x(i)}" y="${H - 6}" font-size="11" text-anchor="middle" fill="var(--sub)">${yy}</text>`).join('')}
-    <path d="${line(2)}" fill="none" stroke="var(--sub)" stroke-width="1.5"/>
-    <path d="${line(1)}" fill="none" stroke="var(--acc)" stroke-width="2.2"/>
+    <path d="${line(2)}" fill="none" stroke="var(--sub)" stroke-width="1.4" stroke-dasharray="4 3"/>
+    <path d="${line(1)}" fill="none" stroke="var(--acc)" stroke-width="2.4" stroke-linejoin="round"/>
   </svg>`;
 }
 
 function renderBook() {
   const b = R.book;
   if (!b) {
-    $('book').innerHTML = `<h3>合格した戦略を組み合わせると</h3><p class="panel">今回は合格した戦略がないため、組み合わせはありません。</p>`;
+    $('book').innerHTML = `<h3>合格した戦略を組み合わせると</h3><p>今回は合格した戦略がないため、組み合わせはありません。</p>`;
     return;
   }
   $('book').innerHTML = `<h3>合格した戦略を組み合わせると</h3>
-    <div class="panel">
+    <div>
       <p>それぞれのリスクが同じになるように配分しています。動きが似すぎている組み合わせ（相関0.6超）は、片方だけ残します。全体の量は、ケリー基準という計算で出た量の4分の1（上限は元手の1.5倍）で、今は${f2(b.lev)}倍です。</p>
       <div class="scroll"><table><thead><tr><th>戦略</th><th>配分</th><th>1年あたりの値動き</th></tr></thead>
       <tbody>${b.members.map(m => `<tr><td>${esc(m.name)}</td><td class="n">${pc(m.weight, 0)}</td><td class="n">${pc(m.vol, 0)}</td></tr>`).join('')}</tbody></table></div>
