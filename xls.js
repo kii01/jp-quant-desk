@@ -184,4 +184,4 @@ function readSheet(buf) {
   return buf.readUInt32LE(0) === 0x04034b50 ? readXlsx(buf) : readFirstSheet(buf);
 }
 
-module.exports = { readFirstSheet, readXlsx, readSheet };
+module.exports = { readFirstSheet, readXlsx, readSheet, unzip };

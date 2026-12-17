@@ -5,7 +5,8 @@
  * 3. engine.js の4戦略を研究ルール通りに検証し、合格した戦略を合わせる
  * 4. site/results.json と site/journal.json を書く（スマホの画面はこれを読むだけ）
  *
- * node nightly.js                 本番
+ * node nightly.js --inbox inbox   本番（iPhoneのショートカットがYahooから取って inbox/ に置いた株価を取り込む）
+ * node nightly.js                 Yahoo から直接取る（家の回線などYahooに断られない場所で動かすとき）
  * node nightly.js --limit 50      銘柄を50に絞って試す
  * node nightly.js --synthetic     ネットを使わず作り物のデータで画面確認用の結果を作る（サンプル表示）
  */
@@ -13,7 +14,7 @@
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 require('./engine.js');
 const E = globalThis.QDesk;
-const { readSheet } = require('./xls.js');
+const { readSheet, unzip } = require('./xls.js');
 
 const args = process.argv.slice(2);
 const opt = k => { const i = args.indexOf('--' + k); return i < 0 ? null : (args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true); };
@@ -22,6 +23,9 @@ const CACHE = path.resolve(opt('cache') || path.join(ROOT, 'data'));
 const OUT = path.resolve(opt('out') || path.join(ROOT, 'site'));
 const LIMIT = +opt('limit') || 0;
 const GAP_MS = 1500;
+const INBOX = opt('inbox');
+const BACKFILL = 40;   // iPhoneが1回に過去の分（2005年から）を取る銘柄の数
+const FRESH_MS = 6 * 3600e3;   // これより最近に届いた銘柄は、次の回では取り直さない
 const SYNTH = !!opt('synthetic');
 const START = '2005-01-01';
 const JPX_PAGE = 'https://www.jpx.co.jp/markets/statistics-equities/misc/01.html';
@@ -112,19 +116,8 @@ async function yahoo(code, fromDate) {
         if (res.status === 401 || res.status === 403 || res.status === 429) await yahooSession(true);
         throw new Error('HTTP ' + res.status);
       }
-      const j = await res.json();
-      const r = j && j.chart && j.chart.result && j.chart.result[0];
-      if (!r || !r.timestamp) return { d: [], o: [], h: [], l: [], c: [], a: [], v: [] };
-      const off = (r.meta && r.meta.gmtoffset) || 32400;
-      const qt = r.indicators.quote[0], adj = (r.indicators.adjclose && r.indicators.adjclose[0].adjclose) || qt.close;
-      const s = { d: [], o: [], h: [], l: [], c: [], a: [], v: [] };
-      r.timestamp.forEach((ts, i) => {
-        const c = qt.close[i]; if (c == null || !(c > 0)) return;
-        const d = new Date((ts + off) * 1000).toISOString().slice(0, 10);
-        if (s.d.length && s.d[s.d.length - 1] === d) return;
-        s.d.push(d); s.c.push(c); s.a.push(adj[i] > 0 ? adj[i] : c);
-        s.o.push(qt.open[i] > 0 ? qt.open[i] : c); s.h.push(qt.high[i] > 0 ? qt.high[i] : c); s.l.push(qt.low[i] > 0 ? qt.low[i] : c); s.v.push(qt.volume[i] || 0);
-      });
+      const s = parseChart(await res.json());
+      if (!s) return { d: [], o: [], h: [], l: [], c: [], a: [], v: [] };
       return s;
     } catch (e) { last = e; await sleep(/429/.test(e.message) ? 30000 * (attempt + 1) : 1500 * 2 ** attempt); }
   }
@@ -174,6 +167,117 @@ async function fetchAll(codes) {
   return { out, failed };
 }
 
+
+/* ---------- Yahoo の返事（chart）を日足に直す ---------- */
+function parseChart(j) {
+  const r = j && j.chart && j.chart.result && j.chart.result[0];
+  if (!r || !r.timestamp || !r.indicators) return null;
+  const off = (r.meta && r.meta.gmtoffset) || 32400;
+  const qt = r.indicators.quote[0], adj = (r.indicators.adjclose && r.indicators.adjclose[0].adjclose) || qt.close;
+  const s = { d: [], o: [], h: [], l: [], c: [], a: [], v: [] };
+  r.timestamp.forEach((ts, i) => {
+    const c = qt.close[i]; if (c == null || !(c > 0)) return;
+    const d = new Date((ts + off) * 1000).toISOString().slice(0, 10);
+    if (s.d.length && s.d[s.d.length - 1] === d) return;
+    s.d.push(d); s.c.push(c); s.a.push(adj[i] > 0 ? adj[i] : c);
+    s.o.push(qt.open[i] > 0 ? qt.open[i] : c); s.h.push(qt.high[i] > 0 ? qt.high[i] : c); s.l.push(qt.low[i] > 0 ? qt.low[i] : c); s.v.push(qt.volume[i] || 0);
+  });
+  // 2005年から（上場が後ならその日から）全部そろっているか
+  const ftd = r.meta && r.meta.firstTradeDate ? new Date((r.meta.firstTradeDate + off) * 1000).toISOString().slice(0, 10) : null;
+  const plus = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
+  s.full = s.d.length > 0 && (s.d[0] <= plus(START, 15) || (ftd != null && s.d[0] <= plus(ftd < START ? START : ftd, 15)));
+  s.sym = r.meta && r.meta.symbol;
+  return s;
+}
+
+/* ---------- iPhone から届いた株価を取り込む ---------- */
+const cacheFile = code => path.join(CACHE, 'prices', code + '.json.gz');
+function loadCache(code) {
+  const f = cacheFile(code);
+  if (!fs.existsSync(f)) return null;
+  try { return JSON.parse(zlib.gunzipSync(fs.readFileSync(f))); } catch (_) { return null; }
+}
+function saveCache(code, s) {
+  fs.mkdirSync(path.dirname(cacheFile(code)), { recursive: true });
+  fs.writeFileSync(cacheFile(code), zlib.gzipSync(JSON.stringify(s)));
+}
+// 前回分 old に新しい分 nw をつなぐ。重なった最初の日の比で、配当・分割による調整を前回分全体にかけ直す
+function stitch(old, nw) {
+  const at = new Map(old.d.map((d, i) => [d, i]));
+  const k = nw.d.findIndex(d => at.has(d));
+  if (k < 0) return null;                       // 重なりがない（間が空きすぎ）
+  const i = at.get(nw.d[k]);
+  const ra = nw.a[k] / old.a[i], rc = nw.c[k] / old.c[i];
+  const s = { d: [], o: [], h: [], l: [], c: [], a: [], v: [], full: old.full };
+  for (let j = 0; j < i; j++) {
+    s.d.push(old.d[j]); s.a.push(old.a[j] * ra); s.c.push(old.c[j] * rc);
+    s.o.push(old.o[j] * rc); s.h.push(old.h[j] * rc); s.l.push(old.l[j] * rc); s.v.push(old.v[j] / rc);
+  }
+  for (let j = k; j < nw.d.length; j++) for (const f of ['d', 'o', 'h', 'l', 'c', 'a', 'v']) s[f].push(nw[f][j]);
+  return s;
+}
+function readInbox(dir) {
+  const texts = [];
+  if (!fs.existsSync(dir)) return texts;
+  for (const name of fs.readdirSync(dir)) {
+    const buf = fs.readFileSync(path.join(dir, name));
+    if (buf.length >= 4 && buf.readUInt32LE(0) === 0x04034b50) {
+      const z = unzip(buf);
+      for (const [n, get] of Object.entries(z)) if (!n.endsWith('/') && !n.startsWith('__MACOSX')) texts.push(get());
+    } else texts.push(buf.toString('utf8'));
+  }
+  return texts;
+}
+function takeInbox(dir) {
+  const texts = readInbox(dir);
+  let ok = 0, bad = 0, shown = 0;
+  for (const t of texts) {
+    for (const chunk of t.split('###')) {
+      const c = chunk.trim(); if (!c) continue;
+      let j; try { j = JSON.parse(c); } catch (_) { j = null; }
+      const nw = j && parseChart(j);
+      if (!nw || !nw.sym || !nw.d.length) {
+        bad++;
+        if (shown++ < 3) log('読めなかった返事', c.replace(/\s+/g, ' ').slice(0, 200));
+        continue;
+      }
+      const code = nw.sym.replace(/\.T$/, '');
+      const old = loadCache(code);
+      let s;
+      if (!old || (!old.full && nw.full)) s = nw;
+      else s = stitch(old, nw) || (nw.full ? nw : old);
+      delete s.sym; s.at = Date.now();
+      saveCache(code, s); ok++;
+    }
+  }
+  log('iPhoneから届いた株価', ok, '件', bad ? '（読めなかった返事 ' + bad + ' 件）' : '');
+  return { ok, bad, files: texts.length };
+}
+// 次の晩に iPhone が取りに行く URL の一覧。前回分がある銘柄は直近だけ、ない銘柄は2005年から少しずつ
+function writeFetchList(codes) {
+  const url = (code, from) => `https://query1.finance.yahoo.com/v8/finance/chart/${code}.T?period1=${unix(from)}&period2=4102444800&interval=1d&events=div%2Csplit&includeAdjustedClose=true`;
+  const lines = [], need = [];
+  for (const code of codes) {
+    const old = loadCache(code);
+    if (old && old.full && old.d.length) {
+      if (old.at && Date.now() - old.at < FRESH_MS) continue;
+      const from = new Date(Date.parse(old.d[old.d.length - 1]) - 10 * 864e5).toISOString().slice(0, 10);
+      lines.push(url(code, from));
+    } else need.push(code);
+  }
+  for (const code of need.slice(0, BACKFILL)) lines.push(url(code, START));
+  fs.mkdirSync(OUT, { recursive: true });
+  fs.writeFileSync(path.join(OUT, 'fetch-list.txt'), lines.join('\n') + '\n');
+  log('次の晩に取る URL', lines.length, '（過去の分', Math.min(BACKFILL, need.length), '銘柄、残り', need.length, '銘柄）');
+  return { loaded: codes.length - need.length, total: codes.length };
+}
+// 過去の分を取る順番。コード順だと業種が偏るので、決まった並びで混ぜる（ETFとTOPIXは先頭）
+function backfillOrder(codes, head) {
+  const h = c => { let x = 2166136261; for (const ch of c) x = Math.imul(x ^ ch.charCodeAt(0), 16777619); return x >>> 0; };
+  const rest = codes.filter(c => !head.includes(c)).sort((a, b) => h(a) - h(b));
+  return [...head, ...rest];
+}
+
 /* ---------- 作り物のデータ（画面確認用。--synthetic のときだけ） ---------- */
 function synthetic(n) {
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -218,16 +322,26 @@ function pickToday(id, rows) {
 
 async function main() {
   const t0 = Date.now();
-  let uni, px, failed = [];
+  let uni, px, failed = [], progress = null;
   if (SYNTH) {
     const s = synthetic(LIMIT || 300); uni = { asOf: 'サンプル', list: s.list }; px = s.prices;
   } else {
     uni = await primeUniverse();
     if (LIMIT) uni.list = uni.list.slice(0, LIMIT);
-    const codes = [BENCH, ...Object.keys(SECTOR_ETF), ...uni.list.map(x => x.code)];
-    const f = await fetchAll([...new Set(codes)]);
-    px = f.out; failed = f.failed;
-    if (!px[BENCH]) throw new Error('TOPIX連動ETF（1306）の株価が取れませんでした');
+    const codes = [...new Set([BENCH, ...Object.keys(SECTOR_ETF), ...uni.list.map(x => x.code)])];
+    if (INBOX) {
+      takeInbox(INBOX === true ? 'inbox' : INBOX);
+      progress = writeFetchList(backfillOrder(codes, [BENCH, ...Object.keys(SECTOR_ETF)]));
+      px = {};
+      for (const c of codes) { const s = loadCache(c); if (s && s.d.length) px[c] = s; }
+    } else {
+      const f = await fetchAll(codes);
+      px = f.out; failed = f.failed;
+    }
+    if (!px[BENCH]) {
+      log('TOPIX連動ETF（1306）の株価がまだありません。iPhoneから届くのを待ちます');
+      return;
+    }
   }
   // 調整後の四本値に直して engine の形にする
   const nameOf = { [BENCH]: 'TOPIX連動ETF', ...Object.fromEntries(Object.entries(SECTOR_ETF).map(([k, v]) => [k, '業種ETF（' + v + '）'])) };
@@ -269,7 +383,7 @@ async function main() {
   const asOf = series[BENCH].d[series[BENCH].d.length - 1];
   const out = {
     sample: SYNTH, generatedAt: new Date().toISOString(), asOf, seconds: Math.round((Date.now() - t0) / 1000),
-    universe: { listAsOf: uni.asOf, prime: uni.list.length, used: stocks.length, failed: failed.length },
+    universe: { listAsOf: uni.asOf, prime: uni.list.length, used: stocks.length, failed: failed.length, loaded: progress && progress.loaded, total: progress && progress.total },
     rules: { cost: '片道0.10%（手数料+スリッページ）', borrow: '売りは年1.1%（貸株料）', lockMonths: 24, start: START },
     results, book
   };

@@ -127,7 +127,9 @@ function render() {
   const ok = R.results.filter(r => r.survives);
   $('lead').textContent = R.results.length + 'つの戦略のうち、合格は' + (ok.length ? ok.length + 'つ' : 'ゼロ');
   $('meta').textContent = ymd(R.asOf) + 'の終値までのデータで、東証プライムの' + (R.universe.used || 0).toLocaleString() + '銘柄を使って試しました'
-    + (R.universe.failed ? '（' + R.universe.failed + '銘柄は株価を取れませんでした）' : '') + '。';
+    + (R.universe.failed ? '（' + R.universe.failed + '銘柄は株価を取れませんでした）' : '') + '。'
+    + (R.universe.total && R.universe.loaded < R.universe.total
+      ? ' いまは過去の株価を取り込んでいる途中です（' + R.universe.loaded.toLocaleString() + ' / ' + R.universe.total.toLocaleString() + '銘柄）。全部そろうまでの判定は参考程度に見てください。' : '');
   $('sample').hidden = !R.sample;
   $('tabs').innerHTML = R.results.map(r => `<button role="tab" data-id="${esc(r.id)}" aria-selected="false"><span class="dot${r.survives ? ' ok' : ''}"></span>${esc(r.name)}</button>`).join('');
   $('tabs').onclick = e => { const b = e.target.closest('button'); if (b) location.hash = b.dataset.id; };

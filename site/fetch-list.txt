@@ -1,0 +1,3 @@
+https://query1.finance.yahoo.com/v8/finance/chart/1306.T?period1=1104537600&period2=4102444800&interval=1d&events=div%2Csplit&includeAdjustedClose=true
+https://query1.finance.yahoo.com/v8/finance/chart/7203.T?period1=1104537600&period2=4102444800&interval=1d&events=div%2Csplit&includeAdjustedClose=true
+https://query1.finance.yahoo.com/v8/finance/chart/6758.T?period1=1104537600&period2=4102444800&interval=1d&events=div%2Csplit&includeAdjustedClose=true
