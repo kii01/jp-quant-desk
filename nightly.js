@@ -21,6 +21,7 @@ const ROOT = __dirname;
 const CACHE = path.resolve(opt('cache') || path.join(ROOT, 'data'));
 const OUT = path.resolve(opt('out') || path.join(ROOT, 'site'));
 const LIMIT = +opt('limit') || 0;
+const GAP_MS = 1500;
 const SYNTH = !!opt('synthetic');
 const START = '2005-01-01';
 const JPX_PAGE = 'https://www.jpx.co.jp/markets/statistics-equities/misc/01.html';
@@ -125,7 +126,7 @@ async function yahoo(code, fromDate) {
         s.o.push(qt.open[i] > 0 ? qt.open[i] : c); s.h.push(qt.high[i] > 0 ? qt.high[i] : c); s.l.push(qt.low[i] > 0 ? qt.low[i] : c); s.v.push(qt.volume[i] || 0);
       });
       return s;
-    } catch (e) { last = e; await sleep(1500 * 2 ** attempt); }
+    } catch (e) { last = e; await sleep(/429/.test(e.message) ? 30000 * (attempt + 1) : 1500 * 2 ** attempt); }
   }
   throw last;
 }
@@ -163,12 +164,13 @@ async function fetchAll(codes) {
       try { const s = await prices(code); if (s && s.d.length) out[code] = s; else failed.push(code); }
       catch (e) { failed.push(code); if (failed.length <= 3) log('株価の取得に失敗', code, e.message); }
       if (++done % 100 === 0) log('株価', done, '/', codes.length, '失敗', failed.length);
-      // 最初の40銘柄がすべて失敗したら、Yahoo に止められているので早めにやめる
-      if (done >= 40 && Object.keys(out).length === 0) throw new Error('Yahooから株価を1つも取れませんでした（最初の' + done + '銘柄）');
-      await sleep(120);
+      // 最初の10銘柄がすべて失敗したら、Yahoo に止められているので早めにやめる
+      if (done >= Math.min(10, codes.length) && Object.keys(out).length === 0) throw new Error('Yahooから株価を1つも取れませんでした（最初の' + done + '銘柄）');
+      await sleep(GAP_MS);
     }
   };
-  await Promise.all([worker(), worker(), worker(), worker()]);
+  // Yahoo の負担にならないよう、1銘柄ずつ間を空けて取る
+  await worker();
   return { out, failed };
 }
 

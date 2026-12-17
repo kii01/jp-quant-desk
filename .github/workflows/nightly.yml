@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '0 10 * * 1-5'
   workflow_dispatch:
+    inputs:
+      limit:
+        description: '試しに使う銘柄の数（空なら全部）'
+        required: false
+        default: ''
 permissions:
   contents: write
   pages: write
@@ -14,7 +19,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,7 +32,7 @@ jobs:
           key: prices-${{ github.run_id }}
           restore-keys: prices-
       - name: 検証する
-        run: node --max-old-space-size=12000 nightly.js
+        run: node --max-old-space-size=6000 nightly.js ${{ inputs.limit && format('--limit {0}', inputs.limit) || '' }}
       - name: 株価のキャッシュを保存
         if: always()
         uses: actions/cache/save@v4
