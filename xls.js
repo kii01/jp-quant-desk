@@ -121,4 +121,67 @@ function readFirstSheet(buf) {
   return Array.from(rows, x => x || []);
 }
 
-module.exports = { readFirstSheet };
+/* ---------- xlsx（ZIP + XML）---------- */
+const zlib = require('zlib');
+function unzip(buf) {
+  let e = buf.length - 22;
+  while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('ZIPの終わりが見つかりません');
+  const n = buf.readUInt16LE(e + 10);
+  let p = buf.readUInt32LE(e + 16);
+  const files = {};
+  for (let i = 0; i < n; i++) {
+    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error('ZIPの目次が壊れています');
+    const method = buf.readUInt16LE(p + 10), size = buf.readUInt32LE(p + 20);
+    const nl = buf.readUInt16LE(p + 28), xl = buf.readUInt16LE(p + 30), cl = buf.readUInt16LE(p + 32), off = buf.readUInt32LE(p + 42);
+    const name = buf.toString('utf8', p + 46, p + 46 + nl);
+    files[name] = () => {
+      const start = off + 30 + buf.readUInt16LE(off + 26) + buf.readUInt16LE(off + 28);
+      const raw = buf.subarray(start, start + size);
+      return (method === 8 ? zlib.inflateRawSync(raw) : raw).toString('utf8');
+    };
+    p += 46 + nl + xl + cl;
+  }
+  return files;
+}
+const unxml = s => s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (m, k) =>
+  k[0] === '#' ? String.fromCodePoint(k[1] === 'x' || k[1] === 'X' ? parseInt(k.slice(2), 16) : +k.slice(1))
+    : { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[k.toLowerCase()]);
+const textOf = x => unxml((x.replace(/<rPh\b[\s\S]*?<\/rPh>/g, '').match(/<t\b[^>]*>[\s\S]*?<\/t>/g) || []).map(t => t.replace(/<[^>]+>/g, '')).join(''));
+function readXlsx(buf) {
+  const z = unzip(buf);
+  const sst = z['xl/sharedStrings.xml'] ? (z['xl/sharedStrings.xml']().match(/<si\b[\s\S]*?<\/si>/g) || []).map(textOf) : [];
+  let sheet = 'xl/worksheets/sheet1.xml';
+  try {
+    const rid = z['xl/workbook.xml']().match(/<sheet\b[^>]*\br:id="([^"]+)"/)[1];
+    const rel = z['xl/_rels/workbook.xml.rels']().match(new RegExp('<Relationship\\b[^>]*Id="' + rid + '"[^>]*>'))[0];
+    const t = rel.match(/Target="([^"]+)"/)[1];
+    sheet = t.startsWith('/') ? t.slice(1) : 'xl/' + t;
+  } catch (_) { /* 既定の sheet1 を使う */ }
+  const xml = z[sheet]();
+  const rows = [];
+  const col = ref => { let c = 0; for (const ch of ref.match(/^[A-Z]+/)[0]) c = c * 26 + ch.charCodeAt(0) - 64; return c - 1; };
+  for (const m of xml.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+    const a = m[1], body = m[2] || '';
+    const ref = (a.match(/\br="([A-Z]+)(\d+)"/) || []);
+    if (!ref[1]) continue;
+    const r = +ref[2] - 1, c = col(ref[1]);
+    const t = (a.match(/\bt="([^"]+)"/) || [])[1];
+    const v = (body.match(/<v>([\s\S]*?)<\/v>/) || [])[1];
+    let val;
+    if (t === 's') val = sst[+v];
+    else if (t === 'inlineStr') val = textOf(body);
+    else if (v == null) continue;
+    else if (t === 'str' || t === 'e') val = unxml(v);
+    else if (t === 'b') val = v === '1';
+    else val = +v;
+    (rows[r] = rows[r] || [])[c] = val;
+  }
+  return Array.from(rows, x => x || []);
+}
+
+function readSheet(buf) {
+  return buf.readUInt32LE(0) === 0x04034b50 ? readXlsx(buf) : readFirstSheet(buf);
+}
+
+module.exports = { readFirstSheet, readXlsx, readSheet };

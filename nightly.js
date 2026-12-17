@@ -13,7 +13,7 @@
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 require('./engine.js');
 const E = globalThis.QDesk;
-const { readFirstSheet } = require('./xls.js');
+const { readSheet } = require('./xls.js');
 
 const args = process.argv.slice(2);
 const opt = k => { const i = args.indexOf('--' + k); return i < 0 ? null : (args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true); };
@@ -23,7 +23,8 @@ const OUT = path.resolve(opt('out') || path.join(ROOT, 'site'));
 const LIMIT = +opt('limit') || 0;
 const SYNTH = !!opt('synthetic');
 const START = '2005-01-01';
-const JPX_URL = 'https://www.jpx.co.jp/markets/statistics-equities/misc/tvdivq0000001vg2-att/data_j.xls';
+const JPX_PAGE = 'https://www.jpx.co.jp/markets/statistics-equities/misc/01.html';
+const JPX_URL = 'https://www.jpx.co.jp/markets/statistics-equities/misc/tvdivq0000001vg2-att/data_j.xlsx';
 const BENCH = '1306';
 const SECTOR_ETF = { 1617: '食品', 1618: 'エネルギー資源', 1619: '建設・資材', 1620: '素材・化学', 1621: '医薬品', 1622: '自動車・輸送機',
   1623: '鉄鋼・非鉄', 1624: '機械', 1625: '電機・精密', 1626: '情報通信・サービスその他', 1627: '電力・ガス', 1628: '運輸・物流',
@@ -36,9 +37,16 @@ const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 async function primeUniverse() {
   const file = path.join(CACHE, 'universe.json');
   try {
-    const res = await fetch(JPX_URL, { headers: { 'User-Agent': UA } });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const rows = readFirstSheet(Buffer.from(await res.arrayBuffer()));
+    // 一覧ファイルの場所（xls / xlsx）は変わることがあるので、案内ページから探す
+    let url = JPX_URL;
+    try {
+      const page = await fetch(JPX_PAGE, { headers: { 'User-Agent': UA } });
+      const m = page.ok && (await page.text()).match(/href="([^"]*data_j\.xlsx?)"/);
+      if (m) url = new URL(m[1], JPX_PAGE).href;
+    } catch (_) { /* 既定の場所を使う */ }
+    const res = await fetch(url, { headers: { 'User-Agent': UA } });
+    if (!res.ok) throw new Error('HTTP ' + res.status + '（' + url + '）');
+    const rows = readSheet(Buffer.from(await res.arrayBuffer()));
     const h = rows[0].map(String);
     const ix = k => h.findIndex(x => x.includes(k));
     const iCode = ix('コード'), iName = ix('銘柄名'), iMkt = ix('市場'), i17 = h.findIndex(x => x.startsWith('17業種コード'));
