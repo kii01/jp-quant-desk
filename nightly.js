@@ -70,17 +70,47 @@ async function primeUniverse() {
 
 /* ---------- 2. Yahoo の日足 ---------- */
 const unix = d => Math.floor(Date.parse(d + 'T00:00:00Z') / 1000);
+// Yahoo はクッキーと crumb がないと 401/429 を返すことがあるので、先にもらっておく
+let session = null, errShown = 0;
+async function yahooSession(force) {
+  if (session && !force) return session;
+  let cookie = '';
+  for (const u of ['https://fc.yahoo.com/', 'https://finance.yahoo.com/']) {
+    try {
+      const r = await fetch(u, { headers: { 'User-Agent': UA }, redirect: 'manual' });
+      const sc = typeof r.headers.getSetCookie === 'function' ? r.headers.getSetCookie() : [];
+      cookie = sc.map(c => c.split(';')[0]).filter(Boolean).join('; ');
+      if (cookie) break;
+    } catch (_) { /* 次を試す */ }
+  }
+  let crumb = '';
+  try {
+    const r = await fetch('https://query1.finance.yahoo.com/v1/test/getcrumb', { headers: { 'User-Agent': UA, Cookie: cookie } });
+    const t = (await r.text()).trim();
+    if (r.ok && t && t.length < 40 && !t.includes('<')) crumb = t;
+  } catch (_) { /* crumb なしで続ける */ }
+  session = { cookie, crumb };
+  log('Yahooのセッション', cookie ? 'クッキーあり' : 'クッキーなし', crumb ? 'crumbあり' : 'crumbなし');
+  return session;
+}
 async function yahoo(code, fromDate) {
   const sym = code + '.T';
-  const q = `?period1=${unix(fromDate)}&period2=${Math.floor(Date.now() / 1000) + 86400}&interval=1d&events=div%2Csplit&includeAdjustedClose=true`;
   let last;
   for (let attempt = 0; attempt < 5; attempt++) {
     const host = attempt % 2 ? 'query2' : 'query1';
     try {
-      const res = await fetch(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}${q}`, { headers: { 'User-Agent': UA, Accept: 'application/json' } });
+      const ss = await yahooSession(false);
+      const q = `?period1=${unix(fromDate)}&period2=${Math.floor(Date.now() / 1000) + 86400}&interval=1d&events=div%2Csplit&includeAdjustedClose=true` + (ss.crumb ? '&crumb=' + encodeURIComponent(ss.crumb) : '');
+      const headers = { 'User-Agent': UA, Accept: 'application/json' };
+      if (ss.cookie) headers.Cookie = ss.cookie;
+      const res = await fetch(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}${q}`, { headers });
       if (res.status === 404) return null;
-      if (res.status === 429 || res.status >= 500) throw new Error('HTTP ' + res.status);
-      if (!res.ok) throw new Error('HTTP ' + res.status);
+      if (!res.ok) {
+        const body = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 160);
+        if (errShown++ < 6) log('Yahooのエラー', sym, host, res.status, body);
+        if (res.status === 401 || res.status === 403 || res.status === 429) await yahooSession(true);
+        throw new Error('HTTP ' + res.status);
+      }
       const j = await res.json();
       const r = j && j.chart && j.chart.result && j.chart.result[0];
       if (!r || !r.timestamp) return { d: [], o: [], h: [], l: [], c: [], a: [], v: [] };
@@ -131,8 +161,10 @@ async function fetchAll(codes) {
     while (i < codes.length) {
       const code = codes[i++];
       try { const s = await prices(code); if (s && s.d.length) out[code] = s; else failed.push(code); }
-      catch (e) { failed.push(code); }
-      if (++done % 100 === 0) log('株価', done, '/', codes.length);
+      catch (e) { failed.push(code); if (failed.length <= 3) log('株価の取得に失敗', code, e.message); }
+      if (++done % 100 === 0) log('株価', done, '/', codes.length, '失敗', failed.length);
+      // 最初の40銘柄がすべて失敗したら、Yahoo に止められているので早めにやめる
+      if (done >= 40 && Object.keys(out).length === 0) throw new Error('Yahooから株価を1つも取れませんでした（最初の' + done + '銘柄）');
       await sleep(120);
     }
   };
