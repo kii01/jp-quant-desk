@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>日本株 戦略チェック</title>
+<meta name="claude:search" content="日本株の売買戦略を過去の株価で試し、毎晩の判定を見るスマホ向けの画面です。戦略ごとの合格・不合格、直近2年の成績、条件を厳しくしたテストの結果、TOPIXと比べた資産の推移グラフ、今日の売買の候補を表示します。バックテストの結果ボードに近いものです。">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#111111">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#120d0b);--ink:light-dark(#111111,#f3eeea);--sub:light-dark(#5c5c5c,#b5aca6);--line:light-dark(#e4e1de,#2c2522);--panel:light-dark(#f5f3f1,#1d1714);--acc:light-dark(#e8401a,#ff5a2e);--ok:light-dark(#0f7a4a,#3ccf8e);--ng:light-dark(#b3261e,#ff7a70);--lock:light-dark(rgba(232,64,26,.08),rgba(255,90,46,.12))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif;overflow-x:clip}
+main{max-width:1000px;margin:0 auto;padding:0 16px 48px}
+header{background:var(--acc);color:#fff;padding:calc(18px + env(safe-area-inset-top)) 16px 22px}
+header div{max-width:1000px;margin:0 auto}
+h1{font-size:15px;font-weight:700;margin:0 0 10px;opacity:.9}
+.lead{font-size:clamp(30px,8vw,46px);line-height:1.08;font-weight:800;margin:0;letter-spacing:-.01em}
+.meta{font-size:13px;margin:10px 0 0;opacity:.92}
+.sample{background:#111;color:#fff;font-size:13px;padding:8px 16px;text-align:center}
+nav{display:flex;gap:8px;overflow-x:auto;padding:16px 0 4px;scroll-snap-type:x mandatory}
+nav button{flex:none;scroll-snap-align:start;min-height:44px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:6px 14px;font:inherit;font-size:14px;cursor:pointer;display:flex;gap:8px;align-items:center}
+nav button[aria-selected=true]{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+nav button:focus-visible,summary:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--ng)}.dot.ok{background:var(--ok)}
+h2{font-size:24px;line-height:1.2;margin:22px 0 4px}
+h3{font-size:17px;margin:28px 0 8px}
+.src{color:var(--sub);font-size:13px;margin:0}
+.badge{display:inline-block;font-weight:800;font-size:14px;padding:3px 10px;border-radius:6px;color:#fff;background:var(--ng);margin-top:10px}.badge.ok{background:var(--ok)}
+.why{margin:8px 0 0}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border-block:1px solid var(--line);margin:18px 0 6px}
+.figs div{background:var(--bg);padding:10px 6px}
+.figs b{display:block;font-size:clamp(20px,5.5vw,28px);line-height:1.1;font-variant-numeric:tabular-nums}
+.figs span{font-size:12px;color:var(--sub)}
+@media(max-width:480px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.chart{height:clamp(220px,46vw,340px);margin-top:10px}
+.chart svg{width:100%;height:100%;display:block}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--sub);margin-top:6px}
+.legend i{display:inline-block;width:16px;height:3px;vertical-align:middle;margin-right:5px;background:var(--acc)}
+.legend i.b{background:var(--sub)}.legend i.l{height:10px;background:var(--lock)}
+ul.checks{list-style:none;padding:0;margin:0}
+ul.checks li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:6px;padding:10px 0;border-bottom:1px solid var(--line);align-items:baseline}
+.mk{font-weight:800;color:var(--ng)}.mk.ok{color:var(--ok)}
+.v{font-variant-numeric:tabular-nums;color:var(--sub);font-size:14px}
+.bars{display:grid;gap:6px}
+.bar{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) 3.4em;gap:8px;align-items:center;font-size:13px}
+.track{position:relative;height:14px;background:var(--panel);border-radius:3px}
+.track .z{position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--sub)}
+.track i{position:absolute;top:0;bottom:0;background:var(--ng);border-radius:2px}.track i.ok{background:var(--ok)}.track i.info{background:var(--sub)}
+.bar .v{text-align:right}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--sub);font-weight:600}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+.buy{color:var(--ok);font-weight:700}.sell{color:var(--ng);font-weight:700}
+details{border-top:1px solid var(--line);padding:4px 0}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
+pre{white-space:pre-wrap;background:var(--panel);padding:12px;border-radius:8px;font-size:13px;line-height:1.7;overflow-x:auto}
+.panel{background:var(--panel);border-radius:10px;padding:14px 16px;margin-top:10px}
+.journal p{margin:0 0 4px;font-size:13px;overflow-wrap:anywhere}
+.journal b{display:block;margin-top:10px}
+footer{color:var(--sub);font-size:13px;border-top:1px solid var(--line);margin-top:36px;padding-top:14px}
+.err{color:var(--ng)}
+.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}}
+</style>
+</head>
+<body>
+<header><div>
+  <h1>日本株 戦略チェック</h1>
+  <p class="lead" id="lead">読み込み中です</p>
+  <p class="meta" id="meta"></p>
+</div></header>
+<div class="sample" id="sample" hidden>これは作り物のデータで動かした見本です。数字は実際の株価ではありません。</div>
+<main>
+  <nav id="tabs" role="tablist" aria-label="戦略を選ぶ"></nav>
+  <section id="view"></section>
+  <section id="book"></section>
+  <section class="journal" id="journal"></section>
+  <footer>
+    <p>株価はYahoo Financeの日足（配当と株式分割を反映した終値）、東証プライムの銘柄と業種は日本取引所グループ（JPX）の上場銘柄一覧を使っています。平日の夜に計算し、その日の終値までの結果を表示します。</p>
+    <p>売買のたびに0.10%のコストを、売りには年1.1%の貸株料を差し引いています。直近2年のデータは戦略の設定を決めるのには使わず、最後の答え合わせにだけ使います。</p>
+    <p>これは過去の株価で試した結果で、これからの成績を約束するものではありません。売買をすすめるものでもありません。今上場している銘柄だけで過去をさかのぼっているため、途中で上場廃止になった銘柄が入らず、成績は実際より良く見えやすくなります。</p>
+  </footer>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = x => typeof x === 'number' && isFinite(x);
+const f2 = x => num(x) ? x.toFixed(2) : '—';
+const pc = (x, d = 1) => num(x) ? (x * 100).toFixed(d) + '%' : '—';
+const ymd = s => s ? s.replace(/^(\d{4})-(\d\d)-(\d\d)$/, (m, y, a, b) => `${y}年${+a}月${+b}日`) : '';
+let R = null, J = [], cur = null;
+
+async function load() {
+  try {
+    const [a, b] = await Promise.all([fetch('results.json', { cache: 'no-store' }), fetch('journal.json', { cache: 'no-store' }).catch(() => null)]);
+    if (!a.ok) throw new Error('results.json が読めませんでした（' + a.status + '）');
+    R = await a.json();
+    try { J = b && b.ok ? await b.json() : []; } catch (_) { J = []; }
+  } catch (e) {
+    $('lead').textContent = 'まだ結果がありません';
+    $('meta').textContent = '毎晩の計算が1回終わると、ここに判定が表示されます。';
+    $('view').innerHTML = '<p class="err">' + esc(e.message) + '</p>';
+    return;
+  }
+  render();
+}
+
+function render() {
+  const ok = R.results.filter(r => r.survives);
+  $('lead').textContent = R.results.length + 'つの戦略のうち、合格は' + (ok.length ? ok.length + 'つ' : 'ゼロ');
+  $('meta').textContent = ymd(R.asOf) + 'の終値までのデータで、東証プライムの' + (R.universe.used || 0).toLocaleString() + '銘柄を使って試しました'
+    + (R.universe.failed ? '（' + R.universe.failed + '銘柄は株価を取れませんでした）' : '') + '。';
+  $('sample').hidden = !R.sample;
+  $('tabs').innerHTML = R.results.map(r => `<button role="tab" data-id="${esc(r.id)}" aria-selected="false"><span class="dot${r.survives ? ' ok' : ''}"></span>${esc(r.name)}</button>`).join('');
+  $('tabs').onclick = e => { const b = e.target.closest('button'); if (b) location.hash = b.dataset.id; };
+  renderBook(); renderJournal();
+  route();
+}
+
+function route() {
+  if (!R) return;
+  const id = location.hash.slice(1);
+  cur = R.results.find(r => r.id === id) || R.results.find(r => r.survives) || R.results[0];
+  for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.id === cur.id);
+  renderView(cur);
+}
+addEventListener('hashchange', route);
+
+function renderView(r) {
+  if (r.error) {
+    $('view').innerHTML = `<h2>${esc(r.name)}</h2><p class="src">${esc(r.source)}</p><p class="err">今回は計算できませんでした（${esc(r.error)}）。</p>${ideaBlock(r)}`;
+    return;
+  }
+  const miss = r.checks.find(c => !c.pass);
+  const why = r.survives ? '4つの条件をすべて満たしました。' : '満たせなかった条件: ' + esc(miss ? miss.label : '');
+  $('view').innerHTML = `
+    <h2>${esc(r.name)}</h2>
+    <p class="src">${esc(r.source)}</p>
+    <span class="badge${r.survives ? ' ok' : ''}">${r.survives ? '合格' : '不合格'}</span>
+    <p class="why">${why}</p>
+    <div class="figs">
+      <div><b>${f2(r.pre.sharpe)}</b><span>シャープレシオ<br>（直近2年より前）</span></div>
+      <div><b>${f2(r.lock.sharpe)}</b><span>シャープレシオ<br>（直近2年）</span></div>
+      <div><b>${pc(r.pre.cagr)}</b><span>1年あたりの成績<br>（直近2年より前）</span></div>
+      <div><b>${pc(r.pre.mdd, 0)}</b><span>いちばん大きな下落<br>（直近2年より前）</span></div>
+    </div>
+    <p class="src">シャープレシオは、値動きの大きさ（リスク）あたりのもうけです。1を超えると良い方です。同じ期間のTOPIX（1306）は、直近2年より前が${f2(r.benchPre.sharpe)}、直近2年が${f2(r.benchLock.sharpe)}でした。試した期間は${ymd(r.from)}から${ymd(r.to)}までです。</p>
+    ${r.curve.length ? `<div class="chart" id="chart"></div>
+    <div class="legend"><span><i></i>この戦略</span><span><i class="b"></i>TOPIX（1306）</span><span><i class="l"></i>直近2年（${ymd(r.lockFrom)}から。答え合わせ用）</span></div>` : ''}
+    <h3>合格の条件（4つすべて必要）</h3>
+    <ul class="checks">${r.checks.map(c => `<li><span class="mk${c.pass ? ' ok' : ''}">${c.pass ? '○' : '×'}</span><span>${esc(c.label)}</span><span class="v">${esc(c.v)}</span></li>`).join('')}</ul>
+    ${attacksBlock(r)}
+    ${todayBlock(r)}
+    ${wqBlock(r)}
+    ${ideaBlock(r)}
+    <details><summary>判定のまとめ（1行）</summary><pre>${esc(r.verdict)}</pre></details>`;
+  if (r.curve.length) { const el = $('chart'); const ro = new ResizeObserver(() => drawChart(el, r)); ro.observe(el); }
+}
+
+function attacksBlock(r) {
+  if (!r.attacks || !r.attacks.length) return '';
+  const max = Math.max(1, ...r.attacks.map(a => Math.abs(a.sharpe || 0)), Math.abs(r.pre.sharpe || 0));
+  const row = (label, s, cls) => {
+    const w = num(s) ? Math.min(50, Math.abs(s) / max * 50) : 0;
+    const left = num(s) && s < 0 ? 50 - w : 50;
+    return `<div class="bar"><span>${esc(label)}</span><div class="track"><span class="z"></span><i class="${cls}" style="left:${left}%;width:${w}%"></i></div><span class="v">${f2(s)}</span></div>`;
+  };
+  return `<h3>条件を厳しくしたときのシャープレシオ</h3><div class="bars">
+    ${row('もとの設定', r.pre.sharpe, r.pre.sharpe > 0 ? 'ok' : '')}
+    ${r.attacks.map(a => row(a.label, a.sharpe, a.info ? 'info' : a.pass ? 'ok' : '')).join('')}</div>
+    <p class="src">緑は合格、赤は不合格、灰色は参考です。設定を少し変えたものは、もとの半分以上残れば合格です。どれも直近2年より前のデータで計算しています。</p>`;
+}
+
+function todayBlock(r) {
+  if (!r.today || !r.today.length) return '';
+  const cls = s => s.startsWith('買') ? 'buy' : s.startsWith('売') ? 'sell' : '';
+  return `<h3>今日の売買の候補（この戦略どおりに動いた場合）</h3><div class="scroll"><table>
+    <thead><tr><th>銘柄</th><th>売買</th><th>理由</th></tr></thead>
+    <tbody>${r.today.map(t => `<tr><td>${esc(t.code)} ${esc(t.name)}</td><td class="${cls(t.side)}">${esc(t.side)}</td><td>${esc(t.note)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+function wqBlock(r) {
+  if (!r.wq) return '';
+  return `<h3>数式ごとの当たり具合</h3><div class="scroll"><table>
+    <thead><tr><th>数式</th><th>当たり具合（平均）</th><th>当たった年の割合</th><th>採用</th></tr></thead>
+    <tbody>${r.wq.map(w => `<tr><td>${esc(w.name)}</td><td class="n">${num(w.ic) ? w.ic.toFixed(3) : '—'}</td><td class="n">${pc(w.share, 0)}</td><td>${w.keep ? '○' : '×'}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+function ideaBlock(r) {
+  return `<details><summary>どんな考え方か</summary><p>${esc(r.idea)}</p><pre>${esc(r.formula)}</pre></details>`;
+}
+
+function drawChart(el, r) {
+  const W = el.clientWidth, H = el.clientHeight; if (!W || !H) return;
+  const pts = r.curve, n = pts.length;
+  const vals = pts.flatMap(p => [p[1], p[2]]).filter(v => num(v) && v > 0);
+  const lo = Math.log(Math.min(...vals)), hi = Math.log(Math.max(...vals));
+  const pl = 40, pr = 8, pt = 8, pb = 24;
+  const x = i => pl + (W - pl - pr) * i / Math.max(1, n - 1);
+  const y = v => pt + (H - pt - pb) * (1 - (Math.log(v) - lo) / (hi - lo || 1));
+  const line = k => pts.map((p, i) => num(p[k]) && p[k] > 0 ? (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p[k]).toFixed(1) : '').join(' ').replace(/^L/, 'M');
+  const li = pts.findIndex(p => p[0] >= r.lockFrom);
+  const ticks = [];
+  for (let k = Math.ceil(lo / Math.LN2 * 2) / 2; k <= hi / Math.LN2; k += 0.5) { const v = 2 ** k; if (ticks.length < 7) ticks.push(v); }
+  const years = []; let last = '';
+  pts.forEach((p, i) => { const yy = p[0].slice(0, 4); if (yy !== last) { last = yy; years.push([i, yy]); } });
+  const step = Math.ceil(years.length / Math.max(2, Math.floor((W - pl) / 52)));
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="この戦略とTOPIXの資産の増え方（はじめを1倍とした対数目盛）">
+    ${li >= 0 ? `<rect x="${x(li)}" y="${pt}" width="${x(n - 1) - x(li)}" height="${H - pt - pb}" fill="var(--lock)"/>` : ''}
+    ${ticks.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${pl - 6}" y="${y(v) + 4}" font-size="11" text-anchor="end" fill="var(--sub)">${v >= 1 ? v.toFixed(v < 10 ? 1 : 0) : v.toFixed(2)}倍</text>`).join('')}
+    ${years.filter((_, k) => k % step === 0).map(([i, yy]) => `<text x="${x(i)}" y="${H - 6}" font-size="11" text-anchor="middle" fill="var(--sub)">${yy}</text>`).join('')}
+    <path d="${line(2)}" fill="none" stroke="var(--sub)" stroke-width="1.5"/>
+    <path d="${line(1)}" fill="none" stroke="var(--acc)" stroke-width="2.2"/>
+  </svg>`;
+}
+
+function renderBook() {
+  const b = R.book;
+  if (!b) {
+    $('book').innerHTML = `<h3>合格した戦略を組み合わせると</h3><p class="panel">今回は合格した戦略がないため、組み合わせはありません。</p>`;
+    return;
+  }
+  $('book').innerHTML = `<h3>合格した戦略を組み合わせると</h3>
+    <div class="panel">
+      <p>それぞれのリスクが同じになるように配分しています。動きが似すぎている組み合わせ（相関0.6超）は、片方だけ残します。全体の量は、ケリー基準という計算で出た量の4分の1（上限は元手の1.5倍）で、今は${f2(b.lev)}倍です。</p>
+      <div class="scroll"><table><thead><tr><th>戦略</th><th>配分</th><th>1年あたりの値動き</th></tr></thead>
+      <tbody>${b.members.map(m => `<tr><td>${esc(m.name)}</td><td class="n">${pc(m.weight, 0)}</td><td class="n">${pc(m.vol, 0)}</td></tr>`).join('')}</tbody></table></div>
+      <p class="src">組み合わせたときのシャープレシオは、直近2年より前が${f2(b.pre.sharpe)}、直近2年が${f2(b.lock.sharpe)}です。いちばん大きな下落は${pc(b.pre.mdd, 0)}でした。</p>
+    </div>`;
+}
+
+function renderJournal() {
+  if (!J.length) { $('journal').innerHTML = ''; return; }
+  $('journal').innerHTML = `<details><summary>これまでの判定（直近${Math.min(10, J.length)}回分）</summary>${J.slice(-10).reverse().map(j => `<b>${esc(ymd(j.asOf))}</b>${j.lines.map(l => `<p>${esc(l)}</p>`).join('')}`).join('')}</details>`;
+}
+
+load();
+}
+</script>
+</body>
+</html>

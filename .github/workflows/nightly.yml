@@ -1,0 +1,56 @@
+# 平日の夜（日本時間 19:00）に検証して、結果のページを GitHub Pages に出す。AI は呼ばない。
+name: nightly
+on:
+  schedule:
+    - cron: '0 10 * * 1-5'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 株価のキャッシュを戻す
+        uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: prices-${{ github.run_id }}
+          restore-keys: prices-
+      - name: 検証する
+        run: node --max-old-space-size=12000 nightly.js
+      - name: 株価のキャッシュを保存
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data
+          key: prices-${{ github.run_id }}
+      - name: 判定の記録をリポジトリに残す
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add site/results.json site/journal.json
+          git commit -m "検証 $(date -u +%F)" || echo "変更なし"
+          git push
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: run
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4
