@@ -174,6 +174,9 @@ function parseChart(j) {
   if (!r || !r.timestamp || !r.indicators) return null;
   const off = (r.meta && r.meta.gmtoffset) || 32400;
   const qt = r.indicators.quote[0], adj = (r.indicators.adjclose && r.indicators.adjclose[0].adjclose) || qt.close;
+  // 値の数が日付の数と合わないものは、途中で値が抜けているので使わない
+  const n = r.timestamp.length;
+  if (!qt || !qt.close || qt.close.length !== n || adj.length !== n) return null;
   const s = { d: [], o: [], h: [], l: [], c: [], a: [], v: [] };
   r.timestamp.forEach((ts, i) => {
     const c = qt.close[i]; if (c == null || !(c > 0)) return;
@@ -267,7 +270,7 @@ function writeFetchList(codes) {
   }
   for (const code of need.slice(0, BACKFILL)) lines.push(url(code, START));
   fs.mkdirSync(OUT, { recursive: true });
-  fs.writeFileSync(path.join(OUT, 'fetch-list.txt'), lines.join('\n') + '\n');
+  fs.writeFileSync(path.join(OUT, 'fetch-list.txt'), lines.join('\n'));   // 最後に空の行を置かない（ショートカットが空のURLで止まるため）
   log('次の晩に取る URL', lines.length, '（過去の分', Math.min(BACKFILL, need.length), '銘柄、残り', need.length, '銘柄）');
   return { loaded: codes.length - need.length, total: codes.length };
 }
